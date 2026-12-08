@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+received/
+received_*/
+artifacts/
+demo_asset.txt
+receipt*.json
