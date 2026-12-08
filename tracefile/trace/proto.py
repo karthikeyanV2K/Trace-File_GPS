@@ -21,7 +21,6 @@ who-wrote-it (see README, "Limits").
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import time
@@ -96,10 +95,14 @@ def verify_chain(trace: list[dict], max_skew_s: float = 900.0) -> dict:
 # -- header (de)serialisation ---------------------------------------------
 def encode_trace(trace: list[dict]) -> str:
     raw = json.dumps(trace, separators=(",", ":")).encode("utf-8")
+    import base64
+
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 def decode_trace(raw: str | None) -> list[dict]:
+    import base64
+
     if not raw:
         return []
     pad = "=" * (-len(raw) % 4)

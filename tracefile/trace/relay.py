@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .proto import CHUNK_SHA, TRACE, decode_trace, encode_trace, extend_chain
+from .proto import CHUNK_SHA, TRACE, decode_trace, encode_trace, extend_chain, root_of
 
 _DROP = {"host", "content-length", "connection", "accept-encoding"}
 
