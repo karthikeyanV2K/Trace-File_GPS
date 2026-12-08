@@ -82,7 +82,29 @@ def local_route(host: str) -> dict:
     }
 
 
-def trace(host: str, port: int = 33434, max_hops: int = 20, timeout: float = 1.0, probes: int = 2):
+def icmp_echo(host: str, count: int = 2, timeout: float = 2.0) -> dict:
+    """ICMP echo RTT to `host`. Independent of the TTL-error path above."""
+    import shutil
+    if not shutil.which("ping"):
+        return {"available": False}
+    try:
+        out = subprocess.run(
+            ["ping", "-c", str(count), "-W", str(int(timeout)), host],
+            capture_output=True, text=True, timeout=timeout * count + 3,
+        ).stdout
+    except Exception as exc:  # noqa: BLE001
+        return {"available": False, "error": str(exc)}
+    match = re.search(r"min/avg/max/(?:mdev|stddev)\s*=\s*[\d.]+/([\d.]+)/", out)
+    received = re.search(r"(\d+)\s+received", out)
+    return {
+        "available": True,
+        "received": int(received.group(1)) if received else 0,
+        "avg_ms": float(match.group(1)) if match else None,
+    }
+
+
+def trace(host: str, port: int = 33434, max_hops: int = 20, timeout: float = 1.0,
+          probes: int = 2, patient: bool = False):
     try:
         dest = socket.gethostbyname(host)
     except OSError as exc:
@@ -101,7 +123,12 @@ def trace(host: str, port: int = 33434, max_hops: int = 20, timeout: float = 1.0
         }
         hops.append(entry)
         silent = silent + 1 if entry["addr"] is None else 0
-        if entry["state"] in ("endpoint", "unreachable") or silent >= 3:
+        if entry["state"] in ("endpoint", "unreachable"):
+            break
+        # In a filtered environment the first few hops may be silent. Only give
+        # up early when we have already seen at least one hop; otherwise keep
+        # probing the whole range so a distant endpoint can still be reached.
+        if silent >= 3 and (not patient or any(h.get("addr") for h in hops)):
             break
 
     return {"host": host, "dest": dest, "hops": hops, "local": local_route(dest)}

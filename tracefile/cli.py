@@ -3,6 +3,7 @@
     send     TRACE: file -> relays -> ingest, route + receipt
     serve    TRACE: run an ingest endpoint
     trace    TRACE: real network path to a host
+    attest   TRACE: prove a file reached a third-party host
     verify   TRACE: check a receipt offline
     demo     TRANSFER: wire module + source in one process
     analyze  TRANSFER: run only the wire module
@@ -19,6 +20,7 @@ import sys
 import time
 from pathlib import Path
 
+from .trace import attest as attest_mod
 from .trace import netroute
 from .trace.ingest import serve_forever, start_ingest
 from .trace.proto import DEFAULT_CHUNK
@@ -163,6 +165,23 @@ def cmd_trace(args) -> int:
     return 0
 
 
+def cmd_attest(args) -> int:
+    receipt = attest_mod.attest(
+        args.file,
+        max_hops=args.max_hops,
+        want_stamp=not args.no_timestamp,
+        timeout=args.timeout,
+    )
+    print()
+    print(attest_mod.render(receipt))
+
+    if args.receipt:
+        Path(args.receipt).write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+        print(f"\n  receipt         {args.receipt}  (python3 -m tracefile verify {args.receipt})")
+
+    return 0 if not receipt.get("error") else 1
+
+
 # -- TRANSFER commands -----------------------------------------------------
 def _plan_anomalies(total: int, count: int):
     if total <= 1 or count <= 0:
@@ -258,6 +277,14 @@ def build_parser() -> argparse.ArgumentParser:
     trace.add_argument("--max-hops", type=int, default=20)
     trace.add_argument("--tcp-port", type=int, default=443)
     trace.set_defaults(func=cmd_trace)
+
+    attest = sub.add_parser("attest", help="TRACE: prove a file reached a third-party host")
+    attest.add_argument("file")
+    attest.add_argument("--max-hops", type=int, default=16)
+    attest.add_argument("--no-timestamp", action="store_true", help="skip the RFC 3161 timestamp")
+    attest.add_argument("--timeout", type=float, default=60.0)
+    attest.add_argument("--receipt", help="write the attestation receipt here")
+    attest.set_defaults(func=cmd_attest)
 
     verify = sub.add_parser("verify", help="TRACE: verify a receipt offline")
     verify.add_argument("receipt")

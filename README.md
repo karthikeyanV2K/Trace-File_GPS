@@ -28,6 +28,10 @@ python3 -m tracefile send big.bin --hops 0 --ingest http://SERVER:8080/upload
 # real network path to any host
 python3 -m tracefile trace 1.1.1.1
 
+# prove a file reached a third party (filebin digest + pinned TLS + RFC 3161 stamp)
+python3 -m tracefile attest README.md --receipt attest.json
+python3 -m tracefile verify attest.json
+
 # the wire half: open action -> packets -> scoring -> signal -> resend
 python3 -m tracefile demo
 ```
@@ -79,14 +83,21 @@ signal→resend loop with injected faults.
 Not proven yet: that any of this beats a receiver-side check. The model half is
 advisory and trained on synthetic labels; the route half measures application
 hops on loopback, so its millisecond figures are process overhead, not wire RTT.
-No third-party test on a real multi-hop network, no timing-residual detector yet,
-no signatures (chains prove *what* was written, not *who* wrote it).
+`attest` now has a third-party test on a real network (filebin.net digest plus
+DigiCert timestamp), but the timestamp authority is the only signer -- the
+relay chain is still unsigned, so it proves *what* was written, not *who*
+wrote it. No timing-residual detector yet.
 
 ## Limits worth knowing before you trust it
 
-- **Routers cannot report on your payload.** `trace` shows the kernel path with
-  TTL probes; it says nothing about which file bytes passed a given router.
-  Nothing can. The receipt's evidence comes from application hops, which do.
+- **Routers cannot report on your payload -- but the receiver can.** `trace` shows
+  the kernel path with TTL probes and says nothing about which file bytes passed a
+  given router; no client-side probe can open someone else's TLS session. `attest`
+  closes that gap differently: the third party computes and *publishes* a digest
+  of what it stored, we pin the exact TLS endpoint by certificate fingerprint,
+  and a public RFC 3161 authority signs the digest. The receipt then states,
+  claim by claim, what that proves (arrival, identity, time) and what it does
+  not (the intermediate routers, which remain unknowable).
 - **Payload features die under encryption.** Entropy and printable ratio are
   constant for TLS/QUIC traffic, so the model reduces to length and timing there.
 - **No authentication.** Anyone who can reach a relay can inject chunks. The
@@ -102,6 +113,7 @@ no signatures (chains prove *what* was written, not *who* wrote it).
 | `tracefile/trace/ingest.py` | endpoint: reassemble, verify digest, build receipt |
 | `tracefile/trace/send.py` | chunker/sender, per-hop latency from the receipt |
 | `tracefile/trace/netroute.py` | unprivileged TTL traceroute, local route, TCP probe |
+| `tracefile/trace/attest.py` | `attest`: third-party digest + pinned TLS + RFC 3161 stamp |
 | `tracefile/trace/verify.py` | `verify`: receipt in, verdict out |
 | `tracefile/wire/packet.py` | 32-byte header incl. CRC32; CRC travels, never recomputed |
 | `tracefile/wire/features.py` | six normalised per-packet features |

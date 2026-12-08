@@ -1,6 +1,9 @@
 """receipt.json in, verdict out -- no network, no trust in the server.
 
     python3 -m tracefile verify receipt.json
+
+Two receipt kinds are accepted: a TRAIL receipt from `send` (hash-chained
+application hops) and an ATTEST receipt from `attest` (third-party digests).
 """
 
 from __future__ import annotations
@@ -8,6 +11,8 @@ from __future__ import annotations
 import json
 import sys
 
+from .attest import SCHEMA as ATTEST_SCHEMA
+from .attest import check_attest
 from .proto import verify_chain
 
 
@@ -67,6 +72,19 @@ def main(argv=None) -> int:
     except (OSError, json.JSONDecodeError) as exc:
         print(f"cannot read receipt: {exc}", file=sys.stderr)
         return 2
+
+    if receipt.get("kind") == ATTEST_SCHEMA:
+        result = check_attest(receipt)
+        print(f"file     : {result['file']}")
+        print(f"bytes    : {result['bytes']}")
+        print(f"sha256   : {result['sha256']}")
+        print(f"service  : {result['service']}")
+        print(f"object   : {result['url']}")
+        print(f"claims   : {result['proven']}/{result['total_claims']} earned")
+        print(f"verdict  : {'VALID' if result['valid'] else 'INVALID'}")
+        for problem in result["problems"]:
+            print(f"  ! {problem}")
+        return 0 if result["valid"] else 1
 
     result = check(receipt)
     print(f"file     : {result['file']}")
